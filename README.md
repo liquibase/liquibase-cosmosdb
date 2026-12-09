@@ -280,6 +280,8 @@ The container names are Liquibase's defaults, change them if you set `databaseCh
   logged. Client encryption, vector embedding and full text policies, and computed properties, cannot be set from a
   changelog today, so they are not part of this conversion.
 * With ARM, creating a container that already exists fails like it does with the SDK, unless `skipExisting` is set.
+  Likewise `replaceContainer` fails if the container does not exist, instead of creating it as the underlying ARM
+  call would.
 
 <a name="running-tests"></a>
 ## Running tests

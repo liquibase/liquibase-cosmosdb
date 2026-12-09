@@ -110,6 +110,21 @@ class ArmControlPlaneTest {
     }
 
     @Test
+    void replaceContainerFailsInsteadOfCreatingAMissingContainer() {
+        final ManagementException notFound = notFound();
+        when(sql.getSqlContainer(RG, ACCOUNT, DB, "typo")).thenThrow(notFound);
+
+        assertThatThrownBy(() -> controlPlane.replaceContainer("typo", new CosmosContainerProperties("typo", "/pk"), null))
+                .isInstanceOf(ControlPlaneException.class)
+                .hasMessageContaining("Container 'typo' does not exist in database 'db1'");
+        assertThatThrownBy(() -> controlPlane.replaceContainer("typo", null, ThroughputProperties.createManualThroughput(400)))
+                .isInstanceOf(ControlPlaneException.class);
+
+        verify(sql, never()).createUpdateSqlContainer(any(), any(), any(), any(), any());
+        verify(sql, never()).updateSqlContainerThroughput(any(), any(), any(), any(), any());
+    }
+
+    @Test
     void replaceContainerThroughputOnlyDoesNotRewriteTheContainer() {
         controlPlane.replaceContainer("c1", null, ThroughputProperties.createAutoscaledThroughput(4000));
 

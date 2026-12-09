@@ -90,6 +90,11 @@ public class ArmControlPlane implements CosmosControlPlane {
     @Override
     public void replaceContainer(final String containerId, final CosmosContainerProperties properties,
                                  final ThroughputProperties throughput) {
+        // ARM create/update is an upsert, the SDK's replace is not: without this check a typo in the container id, or
+        // a container that was dropped, would silently create a new container and record the change set as applied
+        if (!exists(() -> sqlResources.getSqlContainer(resourceGroup, accountName, databaseName, containerId))) {
+            throw new ControlPlaneException(String.format("Container '%s' does not exist in database '%s'", containerId, databaseName));
+        }
         if (nonNull(properties)) {
             // no options: leaves the current throughput untouched
             sqlResources.createUpdateSqlContainer(resourceGroup, accountName, databaseName, containerId,
