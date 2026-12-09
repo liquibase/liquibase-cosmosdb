@@ -8,6 +8,7 @@
 1. [Implemented Changes](#implemented-changes)
 1. [Getting Started](#getting-started)
 1. [Configuration](#configuration)
+1. [Azure Identity and the control plane](#azure-identity)
 1. [Running tests](#running-tests)
 1. [Integration](#integration)
 1. [Contributing](#contributing)
@@ -171,6 +172,114 @@ created from a `kind`-less partition key is left with a null `kind` that faults
 on later interactions. Set `inferPartitionKeyKind` to `true` against the vNext
 emulator so the `kind` is inferred client-side before the container is created.
 An explicitly declared `kind` is always respected, regardless of this setting.
+
+<a name="azure-identity"></a>
+## Azure Identity and the control plane
+
+Operations fall into two groups:
+
+* **Data plane**: reading and writing items, including the changelog and lock documents.
+* **Control plane**: creating, replacing and deleting databases, containers and stored procedures.
+
+With an account key the extension does both through the Cosmos SDK. A Microsoft Entra identity
+(`useAzureIdentity`) is **not allowed** to do control plane operations through the Cosmos data plane, so there are
+two ways to use one:
+
+| Mode | Connection string | Who creates the database and containers |
+|------|-------------------|------------------------------------------|
+| Account key (default) | `accountKey` | The extension, through the Cosmos SDK |
+| Identity + ARM | `useAzureIdentity`, `subscriptionId`, `resourceGroup`, `accountName` | The extension, through Azure Resource Manager |
+| Identity, control plane skipped | `useAzureIdentity`, `skipControlPlane` | You: Terraform, Bicep, az cli... |
+
+### Connection string properties
+
+| Property | Used for | Description |
+|----------|----------|-------------|
+| `useAzureIdentity` | identity | `true` authenticates with `DefaultAzureCredential` instead of `accountKey` |
+| `user` | identity | Client id of a user assigned managed identity (optional) |
+| `skipControlPlane` | all | `true` makes the extension perform **no** control plane operation. Default `false` |
+| `subscriptionId` | ARM | Subscription of the Cosmos account |
+| `resourceGroup` | ARM | Resource group of the Cosmos account |
+| `accountName` | ARM | Cosmos account name. Optional when `accountEndpoint` is a standard `https://<account>.documents.azure.com` |
+| `tenantId` | ARM, optional | Tenant used to get tokens, if it cannot be resolved from the environment |
+| `azureEnvironment` | ARM, optional | `azureCloud` (default), `azureUSGovernment` or `azureChinaCloud` |
+
+`accountKey` is not required with `useAzureIdentity`. Use the JSON connection string format: the URL format always
+expects a key.
+
+Identity with Azure Resource Manager:
+
+```json
+cosmosdb://{
+  "accountEndpoint" : "https://myaccount.documents.azure.com:443/",
+  "databaseName" : "mydb",
+  "useAzureIdentity" : "true",
+  "subscriptionId" : "00000000-0000-0000-0000-000000000000",
+  "resourceGroup" : "my-rg"
+}
+```
+
+Identity, with everything created outside Liquibase:
+
+```json
+cosmosdb://{
+  "accountEndpoint" : "https://myaccount.documents.azure.com:443/",
+  "databaseName" : "mydb",
+  "useAzureIdentity" : "true",
+  "skipControlPlane" : "true"
+}
+```
+
+Using `useAzureIdentity` without the ARM properties and without `skipControlPlane` fails immediately, naming the
+missing properties.
+
+### Permissions the identity needs
+
+* **Data plane (always)**: a Cosmos DB SQL role assignment, for example the built-in
+  *Cosmos DB Built-in Data Contributor*. This is a Cosmos role (`sqlRoleAssignments`), not an Azure RBAC role.
+* **Identity + ARM**: additionally an Azure RBAC role on the account that allows writing and deleting
+  `Microsoft.DocumentDB/databaseAccounts/sqlDatabases` and `.../sqlDatabases/containers`, plus
+  `.../throughputSettings` and `.../storedProcedures` if your changelogs use them.
+
+### What `skipControlPlane` does
+
+Nothing is created, changed or deleted. What the extension needs is checked instead, and a clear error is raised
+when it is missing:
+
+* the database must exist (checked when the connection opens)
+* the changelog and lock containers must exist: the extension finds them and carries on
+* a `createContainer` change succeeds if the container already exists, and fails if it does not. **Its
+  definition is not compared** with the container that exists.
+* `replaceContainer`, `deleteContainer`, `createStoredProcedure`, `deleteStoredProcedure`, deleting the database
+  and `drop-all` **fail** instead of being recorded as applied without having done anything.
+
+### Provisioning outside Liquibase
+
+With `skipControlPlane` you need to create the following. These samples are not run by the build, adjust them to
+your environment:
+
+| Object | Name | Partition key | Other |
+|--------|------|---------------|-------|
+| Database | `databaseName` from the connection string | | |
+| Changelog container | `DATABASECHANGELOG` | `/null` | unique key on `/fileName`, `/author`, `/changeSetId` |
+| Lock container | `DATABASECHANGELOGLOCK` | `/null` | |
+| Data plane role assignment | | | for the identity Liquibase runs as |
+
+The container names are Liquibase's defaults, change them if you set `databaseChangeLogTableName` and
+`databaseChangeLogLockTableName`.
+
+* Terraform: [`docs/samples/terraform/main.tf`](./docs/samples/terraform/main.tf)
+* Azure CLI: [`docs/samples/azure-cli/provision.sh`](./docs/samples/azure-cli/provision.sh)
+
+### Limitations of the ARM mode
+
+* Container definitions are converted to the ARM model: partition key, indexing policy (mode, included, excluded,
+  composite, spatial, vector and full text indexes), unique keys, default and analytical TTL, conflict resolution
+  policy and throughput.
+* A vector index's `quantizerType` is **not** sent: Azure Resource Manager has no field for it, and a warning is
+  logged. Client encryption, vector embedding and full text policies, and computed properties, cannot be set from a
+  changelog today, so they are not part of this conversion.
+* With ARM, creating a container that already exists fails like it does with the SDK, unless `skipExisting` is set.
 
 <a name="running-tests"></a>
 ## Running tests
