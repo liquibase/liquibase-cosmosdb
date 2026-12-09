@@ -174,6 +174,47 @@ class CosmosConnectionStringTest {
     }
 
     @Nested
+    class control_plane_properties {
+
+        @Test
+        void skipControlPlane_defaults_to_false_and_parses_true_case_insensitively() {
+            assertThat(fromJsonConnectionString("cosmosdb://{}").isSkipControlPlane()).isFalse();
+            assertThat(fromJsonConnectionString("cosmosdb://{\"skipControlPlane\" : \"TRUE\"}").isSkipControlPlane()).isTrue();
+            assertThat(fromJsonConnectionString("cosmosdb://{\"skipControlPlane\" : \"yes\"}").isSkipControlPlane()).isFalse();
+            assertThat(fromUrlConnectionString("cosmosdb://h:key@h:8080/db?skipControlPlane=true").isSkipControlPlane()).isTrue();
+        }
+
+        @Test
+        void arm_parameters_are_read() {
+            final CosmosConnectionString cs = fromJsonConnectionString("cosmosdb://{\"subscriptionId\":\"s\",\"resourceGroup\":\"r\","
+                    + "\"accountName\":\"a\",\"tenantId\":\"t\"}");
+            assertThat(cs.getSubscriptionId()).hasValue("s");
+            assertThat(cs.getResourceGroup()).hasValue("r");
+            assertThat(cs.getAccountName()).hasValue("a");
+            assertThat(cs.getTenantId()).hasValue("t");
+            assertThat(fromJsonConnectionString("cosmosdb://{}").getSubscriptionId()).isNotPresent();
+        }
+
+        @Test
+        void accountName_falls_back_to_the_endpoint_host() {
+            assertThat(fromJsonConnectionString("cosmosdb://{\"accountEndpoint\":\"https://acct1.documents.azure.com:443/\"}").getAccountName()).hasValue("acct1");
+            assertThat(fromJsonConnectionString("cosmosdb://{\"accountEndpoint\":\"https://localhost:8081\"}").getAccountName()).isNotPresent();
+            assertThat(fromJsonConnectionString("cosmosdb://{\"accountEndpoint\":\"https://acct1.documents.azure.com\",\"accountName\":\"other\"}").getAccountName()).hasValue("other");
+        }
+
+        @Test
+        void azureEnvironment_defaults_to_public_cloud_and_rejects_unknown_values() {
+            assertThat(fromJsonConnectionString("cosmosdb://{}").getAzureEnvironment()).isEqualTo(com.azure.core.management.AzureEnvironment.AZURE);
+            assertThat(fromJsonConnectionString("cosmosdb://{\"azureEnvironment\":\"azureUSGovernment\"}").getAzureEnvironment())
+                    .isEqualTo(com.azure.core.management.AzureEnvironment.AZURE_US_GOVERNMENT);
+            assertThat(fromJsonConnectionString("cosmosdb://{\"azureEnvironment\":\"AzureChinaCloud\"}").getAzureEnvironment())
+                    .isEqualTo(com.azure.core.management.AzureEnvironment.AZURE_CHINA);
+            assertThatIllegalArgumentException().isThrownBy(
+                    () -> fromJsonConnectionString("cosmosdb://{\"azureEnvironment\":\"mars\"}").getAzureEnvironment());
+        }
+    }
+
+    @Nested
     class when_useAzureIdentity_is_invoked {
         @Test
         void given_no_use_then_empty_is_returned(){

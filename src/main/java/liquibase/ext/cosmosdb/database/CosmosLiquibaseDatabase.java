@@ -28,6 +28,7 @@ import liquibase.database.DatabaseConnection;
 import liquibase.exception.LiquibaseException;
 import liquibase.executor.Executor;
 import liquibase.executor.ExecutorService;
+import liquibase.ext.cosmosdb.controlplane.CosmosControlPlane;
 import liquibase.ext.cosmosdb.statement.DeleteAllContainersStatement;
 import liquibase.nosql.database.AbstractNoSqlDatabase;
 import liquibase.nosql.executor.NoSqlExecutor;
@@ -59,6 +60,10 @@ public class CosmosLiquibaseDatabase extends AbstractNoSqlDatabase {
             return CosmosClientDriver.class.getName();
         }
         return null;
+    }
+
+    public CosmosControlPlane getControlPlane() {
+        return ((CosmosConnection) getConnection()).getControlPlane();
     }
 
     public CosmosDatabase getCosmosDatabase() {
