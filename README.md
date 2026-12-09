@@ -253,6 +253,24 @@ when it is missing:
 * `replaceContainer`, `deleteContainer`, `createStoredProcedure`, `deleteStoredProcedure`, deleting the database
   and `drop-all` **fail** instead of being recorded as applied without having done anything.
 
+### Identities with data plane access only
+
+If the identity only has a Cosmos data plane role and your changelogs only change items (`createItem`, `upsertItem`,
+`updateEachItem`, `deleteEachItem`), use `useAzureIdentity` with `skipControlPlane`. `subscriptionId`,
+`resourceGroup` and `accountName` are not needed: they are only used to call Azure Resource Manager, which
+`skipControlPlane` never does. Use the "everything created outside Liquibase" connection string above.
+
+The identity needs:
+
+* a data plane role that can read and write items and read metadata. The built-in
+  *Cosmos DB Built-in Data Contributor* does. A custom role has to allow reading metadata too, because the extension
+  reads the database and its containers when it connects.
+* the database, the `DATABASECHANGELOG` container and the `DATABASECHANGELOGLOCK` container to exist already, see
+  [Provisioning outside Liquibase](#provisioning-outside-liquibase).
+
+No Azure RBAC role is needed. A changelog that also contains `createContainer` changes only works for containers that
+already exist, and one with `replaceContainer`, `deleteContainer` or stored procedure changes fails, see above.
+
 ### Provisioning outside Liquibase
 
 With `skipControlPlane` you need to create the following. These samples are not run by the build, adjust them to
