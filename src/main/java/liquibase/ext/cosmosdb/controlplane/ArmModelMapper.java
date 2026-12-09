@@ -228,11 +228,16 @@ final class ArmModelMapper {
      * if a container definition is built another way.
      */
     private static void warnAboutUnmapped(final CosmosContainerProperties source) {
-        if (nonNull(source.getClientEncryptionPolicy()) || nonNull(source.getVectorEmbeddingPolicy())
-                || nonNull(source.getFullTextPolicy()) || nonNull(source.getChangeFeedPolicy())
-                || (nonNull(source.getComputedProperties()) && !source.getComputedProperties().isEmpty())) {
-            LOG.warning(String.format("Container '%s' sets client encryption, vector embedding, full text, change feed or "
+        if (hasUnmappedSettings(source)) {
+            LOG.warning(String.format("Container '%s' sets client encryption, vector embedding or full text policies, or "
                     + "computed properties. These are not sent to Azure Resource Manager.", source.getId()));
         }
+    }
+
+    static boolean hasUnmappedSettings(final CosmosContainerProperties source) {
+        // getChangeFeedPolicy() is never null (the SDK creates a default), so it cannot signal "was set"
+        return nonNull(source.getClientEncryptionPolicy()) || nonNull(source.getVectorEmbeddingPolicy())
+                || nonNull(source.getFullTextPolicy())
+                || (nonNull(source.getComputedProperties()) && !source.getComputedProperties().isEmpty());
     }
 }

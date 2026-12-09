@@ -92,4 +92,19 @@ class ArmModelMapperTest {
         assertThat(ArmModelMapper.toOptions(ThroughputProperties.createAutoscaledThroughput(4000)).autoscaleSettings().maxThroughput()).isEqualTo(4000);
         assertThat(ArmModelMapper.toThroughputUpdate(ThroughputProperties.createManualThroughput(800)).resource().throughput()).isEqualTo(800);
     }
+
+    @Test
+    void aPlainDefinitionHasNoUnmappedSettings() {
+        // the SDK always creates a default change feed policy: it must not count as "set"
+        assertThat(ArmModelMapper.hasUnmappedSettings(new CosmosContainerProperties("c1", "/pk"))).isFalse();
+        assertThat(ArmModelMapper.hasUnmappedSettings(toContainerProperties("c1", CHANGELOG_LIKE, false))).isFalse();
+    }
+
+    @Test
+    void computedPropertiesAreReportedAsUnmapped() {
+        final CosmosContainerProperties source = new CosmosContainerProperties("c1", "/pk");
+        source.setComputedProperties(java.util.List.of(new com.azure.cosmos.models.ComputedProperty("lower", "SELECT VALUE LOWER(c.name) FROM c")));
+
+        assertThat(ArmModelMapper.hasUnmappedSettings(source)).isTrue();
+    }
 }
