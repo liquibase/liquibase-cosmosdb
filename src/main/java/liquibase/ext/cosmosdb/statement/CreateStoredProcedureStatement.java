@@ -20,7 +20,6 @@ package liquibase.ext.cosmosdb.statement;
  * #L%
  */
 
-import com.azure.cosmos.CosmosScripts;
 import com.azure.cosmos.models.CosmosStoredProcedureProperties;
 import liquibase.ext.cosmosdb.database.CosmosLiquibaseDatabase;
 import liquibase.nosql.statement.NoSqlExecuteStatement;
@@ -73,16 +72,7 @@ public class CreateStoredProcedureStatement extends AbstractCosmosContainerState
     @Override
     public void execute(final CosmosLiquibaseDatabase database) {
 
-        final CosmosScripts cosmosScripts = database.getCosmosDatabase()
-                .getContainer(getContainerId()).getScripts();
-
-        if (replaceExisting) {
-            //TODO: Not working, not clear why
-            cosmosScripts.getStoredProcedure(procedureProperties.getId())
-                    .replace(procedureProperties);
-        } else {
-            cosmosScripts.createStoredProcedure(procedureProperties);
-        }
+        database.getControlPlane().createStoredProcedure(getContainerId(), procedureProperties, replaceExisting);
     }
 
 }

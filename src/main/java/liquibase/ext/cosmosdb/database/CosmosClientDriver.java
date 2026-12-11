@@ -32,9 +32,14 @@ public class CosmosClientDriver implements Driver {
         try {
             final CosmosClientBuilder builder = new CosmosClientBuilder()
                     .endpoint(cosmosConnectionString.getAccountEndpoint().orElse(""))
-                    .key(cosmosConnectionString.getAccountKey().orElse(""))
                     .consistencyLevel(ConsistencyLevel.EVENTUAL)
                     .userAgentSuffix(LIQUIBASE_EXTENSION_USER_AGENT_SUFFIX);
+
+            if (cosmosConnectionString.isUseAzureIdentity()) {
+                builder.credential(AzureCredentials.create(cosmosConnectionString));
+            } else {
+                builder.key(cosmosConnectionString.getAccountKey().orElse(""));
+            }
 
             connectionMode.ifPresent(mode -> {
                 switch (mode) {

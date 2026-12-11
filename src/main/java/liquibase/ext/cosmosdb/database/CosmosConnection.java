@@ -22,6 +22,9 @@ package liquibase.ext.cosmosdb.database;
 
 import com.azure.cosmos.CosmosDatabase;
 import liquibase.exception.DatabaseException;
+import liquibase.ext.cosmosdb.controlplane.ControlPlaneException;
+import liquibase.ext.cosmosdb.controlplane.ControlPlaneFactory;
+import liquibase.ext.cosmosdb.controlplane.CosmosControlPlane;
 import liquibase.nosql.database.AbstractNoSqlConnection;
 import liquibase.util.StringUtil;
 import lombok.Getter;
@@ -29,9 +32,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.sql.Driver;
-import java.util.Optional;
 import java.util.Properties;
-import java.util.function.Function;
 
 import static java.util.Objects.isNull;
 import static java.util.Optional.ofNullable;
@@ -49,6 +50,11 @@ public class CosmosConnection extends AbstractNoSqlConnection {
     private CosmosClientProxy cosmosClient;
 
     private CosmosDatabase cosmosDatabase;
+
+    /**
+     * Creates, replaces and deletes databases, containers and stored procedures. See {@link ControlPlaneFactory}.
+     */
+    private CosmosControlPlane controlPlane;
 
     @Override
     public String getCatalog() throws DatabaseException {
@@ -100,6 +106,7 @@ public class CosmosConnection extends AbstractNoSqlConnection {
      * Opens a CosmosConnection based
      * Creates a new client with the given connection string.
      * Creates a database if not exists with the DatabaseName passed via {@link CosmosConnectionString#fromJsonConnectionString(String)}
+     * (or, when {@code skipControlPlane=true}, verifies that it exists)
      *
      * <p>Note: Intended for driver and library authors to associate extra driver metadata with the connections.</p>
      *
@@ -117,20 +124,28 @@ public class CosmosConnection extends AbstractNoSqlConnection {
 
         this.cosmosConnectionString = cosmosConnectionString;
 
+        final boolean useIdentity = cosmosConnectionString.isUseAzureIdentity();
+
         if (!cosmosConnectionString.getAccountEndpoint().isPresent()
-                || !cosmosConnectionString.getAccountKey().isPresent()
-                || !cosmosConnectionString.getDatabaseName().isPresent()) {
-            throw new IllegalArgumentException(String.format("Missing one of the properties [%s, %s, %s]"
-                    , ACCOUNT_ENDPOINT_PROPERTY, ACCOUNT_KEY_PROPERTY, DATABASE_NAME_PROPERTY));
+                || !cosmosConnectionString.getDatabaseName().isPresent()
+                || (!useIdentity && !cosmosConnectionString.getAccountKey().isPresent())) {
+            throw new IllegalArgumentException(String.format("Missing one of the properties [%s, %s%s]"
+                    , ACCOUNT_ENDPOINT_PROPERTY, DATABASE_NAME_PROPERTY,
+                    useIdentity ? "" : ", " + ACCOUNT_KEY_PROPERTY));
         }
+
+        ControlPlaneFactory.validate(cosmosConnectionString);
 
         this.cosmosClient = ((CosmosClientDriver) driverObject).connect(cosmosConnectionString);
 
         final String databaseName = cosmosConnectionString.getDatabaseName().get(); //NOSONAR
 
         try {
-            this.cosmosClient.createDatabaseIfNotExists(databaseName);
+            this.controlPlane = ControlPlaneFactory.create(cosmosConnectionString, this.cosmosClient);
+            this.controlPlane.createDatabaseIfNotExists();
             this.cosmosDatabase = this.cosmosClient.getDatabase(databaseName);
+        } catch (final ControlPlaneException e) {
+            throw new DatabaseException(e.getMessage(), e);
         } catch (final Exception e) {
             throw new DatabaseException("Could not create database: " + databaseName, e);
         }
@@ -156,6 +171,7 @@ public class CosmosConnection extends AbstractNoSqlConnection {
     private void reset() {
         this.cosmosClient = null;
         this.cosmosDatabase = null;
+        this.controlPlane = null;
         this.cosmosConnectionString = null;
     }
 

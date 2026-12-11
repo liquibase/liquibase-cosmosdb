@@ -73,16 +73,15 @@ public class DeleteStoredProcedureStatement extends AbstractCosmosContainerState
     @Override
     public void execute(final CosmosLiquibaseDatabase database) {
 
-        final CosmosScripts cosmosScripts = database.getCosmosDatabase().getContainer(getContainerId()).getScripts();
-
         if (skipMissing) {
+            final CosmosScripts cosmosScripts = database.getCosmosDatabase().getContainer(getContainerId()).getScripts();
             if (cosmosScripts.readAllStoredProcedures()
                     .stream().noneMatch(p -> p.getId().equals(procedureProperties.getId()))) {
                 // Do nothing as #skipMissing is TRUE and procedure is not found
                 return;
             }
         }
-        cosmosScripts.getStoredProcedure(procedureProperties.getId()).delete();
+        database.getControlPlane().deleteStoredProcedure(getContainerId(), procedureProperties.getId());
     }
 
 }
