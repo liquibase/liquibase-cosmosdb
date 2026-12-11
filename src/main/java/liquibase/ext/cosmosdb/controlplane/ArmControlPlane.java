@@ -115,8 +115,14 @@ public class ArmControlPlane implements CosmosControlPlane {
     public void createStoredProcedure(final String containerId, final CosmosStoredProcedureProperties properties,
                                       final boolean replaceExisting) {
         final String procedureId = properties.getId();
-        if (!replaceExisting && exists(() -> sqlResources.getSqlStoredProcedure(resourceGroup, accountName, databaseName, containerId, procedureId))) {
+        final boolean present = exists(() -> sqlResources.getSqlStoredProcedure(resourceGroup, accountName, databaseName, containerId, procedureId));
+        if (!replaceExisting && present) {
             throw new ControlPlaneException(String.format("Stored procedure '%s' already exists in container '%s'", procedureId, containerId));
+        }
+        // ARM create/update is an upsert, the SDK's replace is not: replacing a procedure that is not there must fail
+        // instead of quietly creating it
+        if (replaceExisting && !present) {
+            throw new ControlPlaneException(String.format("Stored procedure '%s' does not exist in container '%s'", procedureId, containerId));
         }
         sqlResources.createUpdateSqlStoredProcedure(resourceGroup, accountName, databaseName, containerId, procedureId,
                 new SqlStoredProcedureCreateUpdateParameters().withResource(
@@ -125,6 +131,11 @@ public class ArmControlPlane implements CosmosControlPlane {
 
     @Override
     public void deleteStoredProcedure(final String containerId, final String procedureId) {
+        // ARM deletes are idempotent, the SDK's are not: deleting a missing procedure must fail so the change set is
+        // not recorded as applied without having done anything
+        if (!exists(() -> sqlResources.getSqlStoredProcedure(resourceGroup, accountName, databaseName, containerId, procedureId))) {
+            throw new ControlPlaneException(String.format("Stored procedure '%s' does not exist in container '%s'", procedureId, containerId));
+        }
         sqlResources.deleteSqlStoredProcedure(resourceGroup, accountName, databaseName, containerId, procedureId);
     }
 

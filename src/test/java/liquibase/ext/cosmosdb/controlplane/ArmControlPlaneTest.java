@@ -162,4 +162,45 @@ class ArmControlPlaneTest {
                 .isInstanceOf(ControlPlaneException.class)
                 .hasMessageContaining("already exists");
     }
+
+    @Test
+    void replacingAMissingStoredProcedureFailsInsteadOfCreatingIt() {
+        final ManagementException notFound = notFound();
+        when(sql.getSqlStoredProcedure(RG, ACCOUNT, DB, "c1", "ghost")).thenThrow(notFound);
+
+        assertThatThrownBy(() -> controlPlane.createStoredProcedure("c1", new CosmosStoredProcedureProperties("ghost", "body"), true))
+                .isInstanceOf(ControlPlaneException.class)
+                .hasMessageContaining("Stored procedure 'ghost' does not exist in container 'c1'");
+
+        verify(sql, never()).createUpdateSqlStoredProcedure(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void createStoredProcedureCreatesAMissingOneWithoutReplaceExisting() {
+        final ManagementException notFound = notFound();
+        when(sql.getSqlStoredProcedure(RG, ACCOUNT, DB, "c1", "p2")).thenThrow(notFound);
+
+        controlPlane.createStoredProcedure("c1", new CosmosStoredProcedureProperties("p2", "body"), false);
+
+        verify(sql).createUpdateSqlStoredProcedure(any(), any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void deletingAMissingStoredProcedureFails() {
+        final ManagementException notFound = notFound();
+        when(sql.getSqlStoredProcedure(RG, ACCOUNT, DB, "c1", "ghost")).thenThrow(notFound);
+
+        assertThatThrownBy(() -> controlPlane.deleteStoredProcedure("c1", "ghost"))
+                .isInstanceOf(ControlPlaneException.class)
+                .hasMessageContaining("Stored procedure 'ghost' does not exist in container 'c1'");
+
+        verify(sql, never()).deleteSqlStoredProcedure(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void deletingAnExistingStoredProcedureDeletesIt() {
+        controlPlane.deleteStoredProcedure("c1", "p1");
+
+        verify(sql).deleteSqlStoredProcedure(RG, ACCOUNT, DB, "c1", "p1");
+    }
 }
