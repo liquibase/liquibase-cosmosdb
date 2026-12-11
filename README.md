@@ -299,8 +299,9 @@ The container names are Liquibase's defaults, change them if you set `databaseCh
   changelog today, so they are not part of this conversion.
 * With ARM, creating a container that already exists fails like it does with the SDK, unless `skipExisting` is set.
   Likewise `replaceContainer` fails if the container does not exist, instead of creating it as the underlying ARM
-  call would. The same goes for stored procedures: `createStoredProcedure` with `replaceExisting` and
-  `deleteStoredProcedure` fail if the procedure does not exist, instead of creating it or silently doing nothing.
+  call would. `deleteContainer` fails if the container does not exist, instead of silently doing nothing. The same
+  goes for stored procedures: `createStoredProcedure` with `replaceExisting` and `deleteStoredProcedure` fail if the
+  procedure does not exist.
 
 <a name="running-tests"></a>
 ## Running tests

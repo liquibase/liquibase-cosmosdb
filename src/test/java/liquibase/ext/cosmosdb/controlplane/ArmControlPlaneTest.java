@@ -203,4 +203,16 @@ class ArmControlPlaneTest {
 
         verify(sql).deleteSqlStoredProcedure(RG, ACCOUNT, DB, "c1", "p1");
     }
+
+    @Test
+    void deletingAMissingContainerFails() {
+        final ManagementException notFound = notFound();
+        when(sql.getSqlContainer(RG, ACCOUNT, DB, "typo")).thenThrow(notFound);
+
+        assertThatThrownBy(() -> controlPlane.deleteContainer("typo"))
+                .isInstanceOf(ControlPlaneException.class)
+                .hasMessageContaining("Container 'typo' does not exist in database 'db1'");
+
+        verify(sql, never()).deleteSqlContainer(any(), any(), any(), any());
+    }
 }

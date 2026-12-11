@@ -108,6 +108,11 @@ public class ArmControlPlane implements CosmosControlPlane {
 
     @Override
     public void deleteContainer(final String containerId) {
+        // ARM deletes are idempotent, the SDK's are not: deleting a missing container must fail so the change set is
+        // not recorded as applied without having done anything
+        if (!exists(() -> sqlResources.getSqlContainer(resourceGroup, accountName, databaseName, containerId))) {
+            throw new ControlPlaneException(String.format("Container '%s' does not exist in database '%s'", containerId, databaseName));
+        }
         sqlResources.deleteSqlContainer(resourceGroup, accountName, databaseName, containerId);
     }
 
