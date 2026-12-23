@@ -20,7 +20,6 @@ package liquibase.ext.cosmosdb.statement;
  * #L%
  */
 
-import com.azure.cosmos.CosmosContainer;
 import com.azure.cosmos.models.CosmosContainerProperties;
 import liquibase.ext.cosmosdb.database.CosmosLiquibaseDatabase;
 import liquibase.nosql.statement.NoSqlExecuteStatement;
@@ -76,8 +75,7 @@ public class DeleteContainerStatement extends AbstractCosmosContainerStatement
             return;
         }
 
-        final CosmosContainer cosmosContainer = database.getCosmosDatabase().getContainer(containerId);
-        cosmosContainer.delete();
+        database.getControlPlane().deleteContainer(containerId);
     }
 
 }

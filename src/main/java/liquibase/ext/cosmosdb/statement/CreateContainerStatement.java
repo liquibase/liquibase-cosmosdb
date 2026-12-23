@@ -89,11 +89,8 @@ public class CreateContainerStatement extends AbstractCosmosStatement
         final boolean inferPartitionKeyKind = CosmosConfiguration.INFER_PARTITION_KEY_KIND.getCurrentValue();
         final CosmosContainerProperties cosmosContainerProperties = toContainerProperties(getContainerId(), getContainerProperties(), inferPartitionKeyKind);
         final ThroughputProperties cosmosThroughputProperties = toThroughputProperties(getThroughputProperties());
-        if (ofNullable(skipExisting).orElse(FALSE)) {
-            database.getCosmosDatabase().createContainerIfNotExists(cosmosContainerProperties, cosmosThroughputProperties);
-        } else {
-            database.getCosmosDatabase().createContainer(cosmosContainerProperties, cosmosThroughputProperties);
-        }
+        database.getControlPlane().createContainer(cosmosContainerProperties, cosmosThroughputProperties,
+                ofNullable(skipExisting).orElse(FALSE));
     }
 
 }

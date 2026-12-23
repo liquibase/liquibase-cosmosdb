@@ -50,7 +50,7 @@ public class DeleteCurrentDatabaseStatement extends AbstractCosmosStatement
 
     @Override
     public void execute(final CosmosLiquibaseDatabase database) {
-        database.getCosmosDatabase().delete();
+        database.getControlPlane().deleteDatabase();
     }
 
 }

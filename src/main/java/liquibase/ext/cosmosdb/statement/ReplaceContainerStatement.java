@@ -51,15 +51,12 @@ public class ReplaceContainerStatement extends CreateContainerStatement {
 
     @Override
     public void execute(final CosmosLiquibaseDatabase database) {
-        if (nonNull(trimToNull(getContainerProperties()))) {
-            final boolean inferPartitionKeyKind = CosmosConfiguration.INFER_PARTITION_KEY_KIND.getCurrentValue();
-            final CosmosContainerProperties cosmosContainerProperties = toContainerProperties(getContainerId(), getContainerProperties(), inferPartitionKeyKind);
-            database.getCosmosDatabase().getContainer(getContainerId()).replace(cosmosContainerProperties);
-        }
-        if (nonNull(trimToNull(getThroughputProperties()))) {
-            final ThroughputProperties cosmosContainerProperties = toThroughputProperties(getThroughputProperties());
-            database.getCosmosDatabase().getContainer(getContainerId()).replaceThroughput(cosmosContainerProperties);
-        }
+        final boolean inferPartitionKeyKind = CosmosConfiguration.INFER_PARTITION_KEY_KIND.getCurrentValue();
+        final CosmosContainerProperties cosmosContainerProperties = nonNull(trimToNull(getContainerProperties()))
+                ? toContainerProperties(getContainerId(), getContainerProperties(), inferPartitionKeyKind) : null;
+        final ThroughputProperties throughputProperties = nonNull(trimToNull(getThroughputProperties()))
+                ? toThroughputProperties(getThroughputProperties()) : null;
+        database.getControlPlane().replaceContainer(getContainerId(), cosmosContainerProperties, throughputProperties);
     }
 
 }
